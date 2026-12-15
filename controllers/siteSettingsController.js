@@ -39,6 +39,7 @@ const DEFAULT_SETTINGS = {
     phone: "",
     email: "",
     address: "",
+    mapLocation: "",
     instagramUrl: "",
     facebookUrl: "",
     youtubeUrl: "",
