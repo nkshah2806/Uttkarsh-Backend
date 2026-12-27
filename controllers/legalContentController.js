@@ -55,7 +55,7 @@ exports.getActiveLegalContent = async (req, res) => {
         if (!type || !VALID_TYPES.includes(type)) {
             return res.status(400).json({
                 success: false,
-                message: "A valid type is required (privacy_policy or terms_conditions)",
+                message: "A valid type is required (privacy_policy, terms_conditions, or return_refund_policy)",
             });
         }
 
@@ -112,7 +112,7 @@ exports.createLegalContent = async (req, res) => {
         if (!type || !VALID_TYPES.includes(type)) {
             return res.status(400).json({
                 success: false,
-                message: "A valid type is required (privacy_policy or terms_conditions)",
+                message: "A valid type is required (privacy_policy, terms_conditions, or return_refund_policy)",
             });
         }
 
@@ -168,7 +168,7 @@ exports.updateLegalContent = async (req, res) => {
         if (type && !VALID_TYPES.includes(type)) {
             return res.status(400).json({
                 success: false,
-                message: "A valid type is required (privacy_policy or terms_conditions)",
+                message: "A valid type is required (privacy_policy, terms_conditions, or return_refund_policy)",
             });
         }
 

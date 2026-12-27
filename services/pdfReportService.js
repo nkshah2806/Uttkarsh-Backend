@@ -99,6 +99,16 @@ exports.generateReportHTML = async (visitId, lang = "en", options = {}) => {
   // Fetch SiteSettings for global branding fallback if needed
   const siteSettings = await SiteSettings.findOne({ key: "default_settings" });
 
+  // Head Office (H.O.) footer details configured by admin (with safe fallbacks)
+  const reportFooterConfig = siteSettings?.reportFooter || {};
+  const hoCompanyName = String(reportFooterConfig.companyName || "Uttkarsh Corporation").trim() || "Uttkarsh Corporation";
+  const hoAddress = String(
+    reportFooterConfig.headOfficeAddress || siteSettings?.footer?.address || ""
+  ).trim();
+  const hoContact = String(
+    reportFooterConfig.contactNumber || siteSettings?.footer?.phone || ""
+  ).trim();
+
   const franchise = {
     name:
       memberProfile?.store_name ||
@@ -932,13 +942,40 @@ exports.generateReportHTML = async (visitId, lang = "en", options = {}) => {
 
     /* Page Footer */
     .report-footer {
-      margin-top: 24px;
-      border-top: 1px solid #e2e8f0;
-      padding-top: 8px;
+      margin-top: 28px;
+      border-top: 1.5px solid #cbd5e1;
+      padding: 10px 12px;
+      background: #f8fafc;
+      border-radius: 6px;
+      page-break-inside: avoid;
+      break-inside: avoid;
+      font-size: 9.5px;
+      color: #475569;
+    }
+    .report-footer-ho {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 16px;
+      padding-bottom: 6px;
+      margin-bottom: 6px;
+      border-bottom: 1px dashed #e2e8f0;
+      color: #1e293b;
+      font-size: 10px;
+    }
+    .report-footer-ho-name {
+      font-weight: 800;
+      color: #312e81;
+      letter-spacing: 0.2px;
+    }
+    .report-footer-meta {
       display: flex;
       justify-content: space-between;
-      font-size: 9.5px;
-      color: #94a3b8;
+      align-items: center;
+      gap: 12px;
+      font-size: 9px;
+      color: #64748b;
     }
   </style>
 </head>
@@ -1192,8 +1229,15 @@ exports.generateReportHTML = async (visitId, lang = "en", options = {}) => {
 
   <!-- Main Report Page Footer -->
   <div class="report-footer">
-    <div>${escapeHTML(labels.footerNote)}</div>
-    <div>Visit Ref: #${visitId.toString().slice(-6).toUpperCase()}</div>
+    <div class="report-footer-ho">
+      <span class="report-footer-ho-name">${escapeHTML(hoCompanyName)}</span>
+      ${hoAddress ? `<span><strong>H.O.:</strong> ${escapeHTML(hoAddress)}</span>` : ""}
+      ${hoContact ? `<span><strong>Contact:</strong> ${escapeHTML(hoContact)}</span>` : ""}
+    </div>
+    <div class="report-footer-meta">
+      <div>${escapeHTML(labels.footerNote)}</div>
+      <div>Visit Ref: #${visitId.toString().slice(-6).toUpperCase()}</div>
+    </div>
   </div>
 
 
@@ -1246,8 +1290,15 @@ exports.generateReportHTML = async (visitId, lang = "en", options = {}) => {
 
     <!-- Final Disclaimer Page Footer -->
     <div class="report-footer" style="margin-top: 24px;">
-      <div>${escapeHTML(labels.footerNote)}</div>
-      <div>Visit Ref: #${visitId.toString().slice(-6).toUpperCase()} · Final Page</div>
+      <div class="report-footer-ho">
+        <span class="report-footer-ho-name">${escapeHTML(hoCompanyName)}</span>
+        ${hoAddress ? `<span><strong>H.O.:</strong> ${escapeHTML(hoAddress)}</span>` : ""}
+        ${hoContact ? `<span><strong>Contact:</strong> ${escapeHTML(hoContact)}</span>` : ""}
+      </div>
+      <div class="report-footer-meta">
+        <div>${escapeHTML(labels.footerNote)}</div>
+        <div>Visit Ref: #${visitId.toString().slice(-6).toUpperCase()} · Final Page</div>
+      </div>
     </div>
 
   </div>

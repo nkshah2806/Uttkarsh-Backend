@@ -14,6 +14,7 @@ const siteSettingsSchema = new mongoose.Schema(
     testimonials: { type: mongoose.Schema.Types.Mixed },
     distributorCta: { type: mongoose.Schema.Types.Mixed },
     footer: { type: mongoose.Schema.Types.Mixed },
+    reportFooter: { type: mongoose.Schema.Types.Mixed },
   },
   { timestamps: true, strict: false }
 );

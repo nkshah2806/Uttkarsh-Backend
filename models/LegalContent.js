@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const LEGAL_CONTENT_TYPES = {
     PRIVACY_POLICY: "privacy_policy",
     TERMS_CONDITIONS: "terms_conditions",
+    RETURN_REFUND_POLICY: "return_refund_policy",
 };
 
 const legalContentSchema = new mongoose.Schema(
@@ -11,7 +12,7 @@ const legalContentSchema = new mongoose.Schema(
             type: String,
             enum: {
                 values: Object.values(LEGAL_CONTENT_TYPES),
-                message: "Legal content type must be privacy_policy or terms_conditions",
+                message: "Legal content type must be privacy_policy, terms_conditions, or return_refund_policy",
             },
             required: [true, "Legal content type is required"],
             index: true,

@@ -34,6 +34,12 @@ const patientSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    mobile_normalized: {
+      type: String,
+      default: "",
+      trim: true,
+      index: true,
+    },
     weight: {
       type: Number,
       default: null,

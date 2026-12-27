@@ -88,6 +88,19 @@ exports.generateAutoAnalysis = async (visitId) => {
       // Group into sections
       let currentSection = null;
 
+      const normalizeParhejTitle = (rawTitle, categoryType, lang = "en") => {
+        const trimmed = String(rawTitle || "").trim();
+        if (categoryType !== "PARHEJ") return trimmed;
+        if (/अपथ्य|અપથ્ય/.test(trimmed)) return trimmed;
+        const numPrefixMatch = trimmed.match(/^(\d+[\.\:\)]\s*)/);
+        const prefix = numPrefixMatch ? numPrefixMatch[1] : "";
+        const stripped = trimmed.replace(/^(\d+[\.\:\)]\s*)/, "").trim();
+        if (/^(parhej|apathya|avoid|don'?ts?|what\s+to\s+avoid|परहेज|क्या\s+न\s+खाएं)$/i.test(stripped)) {
+          return lang === "gu" ? `${prefix}અપથ્ય` : `${prefix}अपथ्य`;
+        }
+        return trimmed;
+      };
+
       enNodes.forEach((node) => {
         const hiText = localizedContent(
           node.content,
@@ -101,15 +114,16 @@ exports.generateAutoAnalysis = async (visitId) => {
         );
 
         if (node.level === 0 || node.nodeType === "section") {
+          const catType = node.categoryType || "REPORT";
           currentSection = {
             id: node.id,
             unique_key: `${paramIdStr}_${node.id}`,
             parameter_id: paramIdStr,
             nodeType: "section",
-            title_en: node.content,
-            title_hi: hiText,
-            title_gu: guText,
-            categoryType: node.categoryType || "REPORT",
+            title_en: normalizeParhejTitle(node.content, catType, "en"),
+            title_hi: normalizeParhejTitle(hiText, catType, "hi"),
+            title_gu: normalizeParhejTitle(guText, catType, "gu"),
+            categoryType: catType,
             orderIndex: node.orderIndex,
             items: [],
           };
@@ -173,11 +187,23 @@ exports.generateAutoAnalysis = async (visitId) => {
         "DIET",
       ];
 
+      const LEGACY_SECTION_TITLES = {
+        REPORT: { en: "Overview", hi: "अवलोकन", gu: "ઝલક" },
+        PROBLEM: { en: "Key Findings & Symptoms", hi: "लक्षण एवं मुख्य निष्कर्ष", gu: "લક્ષણો અને મુખ્ય તારણો" },
+        CAUSE: { en: "Possible Factors / Causes", hi: "संभावित कारण", gu: "સંભવિત કારણો" },
+        PRECAUTION: { en: "Precautions", hi: "सावधानियाँ", gu: "સાવચેતીઓ" },
+        PATHYA: { en: "Pathya (Do's)", hi: "पथ्य (क्या खाएं)", gu: "પથ્ય (શું ખાવું)" },
+        PARHEJ: { en: "अपथ्य (Apathya)", hi: "अपथ्य", gu: "અપથ્ય" },
+        MEDICINE: { en: "Ayurvedic Solutions", hi: "आयुर्वेदिक समाधान", gu: "આયુર્વેદિક ઉપાયો" },
+        DIET: { en: "Diet & Lifestyle", hi: "आहार एवं जीवनशैली", gu: "આહાર અને જીવનशैली".replace("शैली", "શૈલી") },
+      };
+
       contentTypes.forEach((cType, secIdx) => {
         const typeCandidates = matchingCandidates.filter((c) => c.content_type === cType);
         if (typeCandidates.length === 0) return;
 
         const secId = `sec_legacy_${cType.toLowerCase()}_${paramIdStr}`;
+        const titles = LEGACY_SECTION_TITLES[cType] || { en: cType, hi: "", gu: "" };
         const secItems = typeCandidates.map((c, index) => {
           const cIdStr = c._id.toString();
           const lookupKey = `${paramIdStr}_${cIdStr}`;
@@ -220,9 +246,9 @@ exports.generateAutoAnalysis = async (visitId) => {
           unique_key: `${paramIdStr}_${secId}`,
           parameter_id: paramIdStr,
           nodeType: "section",
-          title_en: cType,
-          title_hi: "",
-          title_gu: "",
+          title_en: titles.en,
+          title_hi: titles.hi,
+          title_gu: titles.gu,
           categoryType: cType,
           orderIndex: secIdx + 1,
           items: secItems,

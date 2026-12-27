@@ -6,6 +6,45 @@ const VisitSelectedContent = require("../models/VisitSelectedContent");
 const Report = require("../models/Report");
 const { isAdminUser } = require("../middleware/authMiddleware");
 
+// Normalize mobile number into a canonical comparison key (last 10 digits when >= 10 digits)
+const normalizeMobile = (raw) => {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.length > 10) return digits.slice(-10);
+  return digits;
+};
+
+// In-process lock to prevent race-condition duplicates on concurrent requests for the same mobile
+const inFlightMobileCreates = new Set();
+
+// Find an existing patient whose mobile number normalizes to the same value
+const findDuplicateByMobile = async (rawMobile, excludeId = null) => {
+  const normalized = normalizeMobile(rawMobile);
+  if (!normalized || normalized.length < 7) return null;
+
+  const escaped = normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // Match either stored mobile_normalized or legacy mobile numbers ending with the normalized digits
+  const tailRegex = new RegExp(`${escaped.split("").join("\\D*")}$`);
+  const query = {
+    $or: [
+      { mobile_normalized: normalized },
+      { mobile: String(rawMobile || "").trim() },
+      { mobile: tailRegex },
+    ],
+  };
+  if (excludeId) {
+    query._id = { $ne: excludeId };
+  }
+
+  const candidates = await Patient.find(query)
+    .select("_id patient_code name mobile mobile_normalized age gender createdAt registered_by")
+    .sort({ createdAt: 1 })
+    .limit(10)
+    .lean();
+
+  return candidates.find((p) => normalizeMobile(p.mobile_normalized || p.mobile) === normalized) || null;
+};
+
 // Returns true when the requesting user is allowed to access the given patient.
 // Admins can access every patient; non-admin members may only access patients
 // they personally registered (registered_by === user._id).
@@ -165,9 +204,53 @@ exports.getPatientById = async (req, res) => {
   }
 };
 
+// @desc Check if a mobile number is already registered before creating a client
+// @route GET /api/v1/patients/check-mobile?mobile=...
+exports.checkMobileDuplicate = async (req, res) => {
+  try {
+    const { mobile, excludeId } = req.query;
+    const normalized = normalizeMobile(mobile);
+    if (!normalized || normalized.length < 7) {
+      return res.json({ success: true, exists: false, duplicate: null });
+    }
+
+    const existing = await findDuplicateByMobile(mobile, excludeId || null);
+    if (!existing) {
+      return res.json({ success: true, exists: false, duplicate: null });
+    }
+
+    const isOwnRecord =
+      isAdminUser(req.user) ||
+      String(existing.registered_by || "") === String(req.user._id);
+
+    const warningMessage = `This mobile number is already registered. Existing Client ID: ${existing.patient_code}. Please check the existing client record before proceeding.`;
+
+    return res.json({
+      success: true,
+      exists: true,
+      message: warningMessage,
+      duplicate: {
+        _id: isOwnRecord ? existing._id : undefined,
+        patient_code: existing.patient_code,
+        name: existing.name,
+        mobile: existing.mobile,
+        age: existing.age,
+        gender: existing.gender,
+        createdAt: existing.createdAt,
+        is_own_record: isOwnRecord,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 // @desc Create new patient (Franchise Member only)
 // @route POST /api/v1/patients
 exports.createPatient = async (req, res) => {
+  const normalizedMobile = normalizeMobile(req.body?.mobile);
+  let lockAcquired = false;
+
   try {
     const {
       name,
@@ -190,6 +273,47 @@ exports.createPatient = async (req, res) => {
       });
     }
 
+    if (!normalizedMobile || normalizedMobile.length < 10) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid 10-digit mobile number",
+      });
+    }
+
+    // Concurrency guard: prevent simultaneous requests for the exact same mobile
+    if (inFlightMobileCreates.has(normalizedMobile)) {
+      return res.status(409).json({
+        success: false,
+        code: "CONCURRENT_DUPLICATE_MOBILE",
+        message: "A registration for this mobile number is already in progress. Please wait and check existing records.",
+      });
+    }
+    inFlightMobileCreates.add(normalizedMobile);
+    lockAcquired = true;
+
+    // Duplicate mobile number detection
+    const existingPatient = await findDuplicateByMobile(mobile);
+    if (existingPatient) {
+      const isOwnRecord =
+        isAdminUser(req.user) ||
+        String(existingPatient.registered_by || "") === String(req.user._id);
+
+      return res.status(409).json({
+        success: false,
+        code: "DUPLICATE_MOBILE",
+        message: `This mobile number is already registered. Existing Client ID: ${existingPatient.patient_code}. Please check the existing client record before proceeding.`,
+        existing_patient: {
+          _id: isOwnRecord ? existingPatient._id : undefined,
+          patient_code: existingPatient.patient_code,
+          name: existingPatient.name,
+          mobile: existingPatient.mobile,
+          age: existingPatient.age,
+          gender: existingPatient.gender,
+          is_own_record: isOwnRecord,
+        },
+      });
+    }
+
     // Weight and height validations if provided
     const parsedWeight = weight !== undefined && weight !== "" && weight !== null ? Number(weight) : null;
     const parsedHeight = height !== undefined && height !== "" && height !== null ? Number(height) : null;
@@ -208,26 +332,38 @@ exports.createPatient = async (req, res) => {
       });
     }
 
-    const count = await Patient.countDocuments();
-    const nextSeq = (count + 1).toString().padStart(4, "0");
-    const patient_code = `P${nextSeq}`;
-
-    const patient = await Patient.create({
-      patient_code,
-      name: String(name).trim(),
-      age: Number(age),
-      gender,
-      mobile: String(mobile).trim(),
-      dob: dob ? new Date(dob) : null,
-      email: email ? String(email).trim().toLowerCase() : "",
-      weight: parsedWeight,
-      weight_unit: weight_unit || "kg",
-      height: parsedHeight,
-      height_unit: height_unit || "cm",
-      address: address ? String(address).trim() : "",
-      registered_by: req.user._id,
-      franchise_id: req.user.franchise_id || null,
-    });
+    // Generate next unique patient_code safely (with collision retry)
+    let patient = null;
+    let baseCount = await Patient.countDocuments();
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const nextSeq = (baseCount + 1 + attempt).toString().padStart(4, "0");
+      const patient_code = `P${nextSeq}`;
+      try {
+        patient = await Patient.create({
+          patient_code,
+          name: String(name).trim(),
+          age: Number(age),
+          gender,
+          mobile: String(mobile).trim(),
+          mobile_normalized: normalizedMobile,
+          dob: dob ? new Date(dob) : null,
+          email: email ? String(email).trim().toLowerCase() : "",
+          weight: parsedWeight,
+          weight_unit: weight_unit || "kg",
+          height: parsedHeight,
+          height_unit: height_unit || "cm",
+          address: address ? String(address).trim() : "",
+          registered_by: req.user._id,
+          franchise_id: req.user.franchise_id || null,
+        });
+        break;
+      } catch (createErr) {
+        if (createErr?.code === 11000 && attempt < 4) {
+          continue;
+        }
+        throw createErr;
+      }
+    }
 
     const populatedPatient = await Patient.findById(patient._id).populate(
       "registered_by",
@@ -237,6 +373,10 @@ exports.createPatient = async (req, res) => {
     return res.status(201).json({ success: true, data: populatedPatient });
   } catch (error) {
     return res.status(400).json({ success: false, message: error.message });
+  } finally {
+    if (lockAcquired && normalizedMobile) {
+      inFlightMobileCreates.delete(normalizedMobile);
+    }
   }
 };
 
@@ -275,7 +415,21 @@ exports.updatePatient = async (req, res) => {
     if (name !== undefined) updates.name = String(name).trim();
     if (age !== undefined) updates.age = Number(age);
     if (gender !== undefined) updates.gender = gender;
-    if (mobile !== undefined) updates.mobile = String(mobile).trim();
+    if (mobile !== undefined) {
+      const normalized = normalizeMobile(mobile);
+      if (normalized && normalized.length >= 7) {
+        const collision = await findDuplicateByMobile(mobile, req.params.id);
+        if (collision) {
+          return res.status(409).json({
+            success: false,
+            code: "DUPLICATE_MOBILE",
+            message: `This mobile number is already registered. Existing Client ID: ${collision.patient_code}. Please check the existing client record before proceeding.`,
+          });
+        }
+      }
+      updates.mobile = String(mobile).trim();
+      updates.mobile_normalized = normalized;
+    }
     if (dob !== undefined) updates.dob = dob ? new Date(dob) : null;
     if (email !== undefined) updates.email = String(email).trim().toLowerCase();
 

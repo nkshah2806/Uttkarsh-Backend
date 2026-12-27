@@ -3,6 +3,7 @@ const router = express.Router();
 const { protect, approvedMemberOnly } = require("../middleware/authMiddleware");
 const {
   getPatients,
+  checkMobileDuplicate,
   getPatientById,
   createPatient,
   updatePatient,
@@ -14,6 +15,7 @@ router.use(protect);
 // before they can manage patients (admins bypass this check).
 router.use(approvedMemberOnly);
 
+router.get("/check-mobile", checkMobileDuplicate);
 router.route("/").get(getPatients).post(createPatient);
 router.route("/:id").get(getPatientById).put(updatePatient).delete(deletePatient);
 

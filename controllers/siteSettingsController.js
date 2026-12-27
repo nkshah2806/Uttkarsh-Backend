@@ -5,6 +5,8 @@ const DEFAULT_SETTINGS = {
   header: {
     announcement: "",
     searchPlaceholder: "",
+    previousWebsiteUrl: "",
+    previousWebsiteLabel: "Previous Website",
   },
   hero: {
     badge: "",
@@ -39,11 +41,17 @@ const DEFAULT_SETTINGS = {
     phone: "",
     email: "",
     address: "",
-    mapLocation: "",
+    mapLocation: "Utkarsh Corporation, Idar, Sabarkantha, Gujarat",
+    mapDirectionsUrl: "",
     instagramUrl: "",
     facebookUrl: "",
     youtubeUrl: "",
     copyrightText: ""
+  },
+  reportFooter: {
+    companyName: "Uttkarsh Corporation",
+    headOfficeAddress: "",
+    contactNumber: "",
   },
   about: {
     heroTitleLine1: "",

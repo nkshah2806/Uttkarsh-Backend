@@ -77,17 +77,6 @@ function inferCategoryTag(title) {
     return "YOGA";
   }
   if (
-    upper.includes("PATHYA") ||
-    upper.includes("DO'S") ||
-    upper.includes("DOS") ||
-    upper.includes("RECOMMEND") ||
-    upper.includes("EAT") ||
-    upper.includes("पथ्य") ||
-    upper.includes("क्या खाएं")
-  ) {
-    return "PATHYA";
-  }
-  if (
     upper.includes("APATHYA") ||
     upper.includes("PARHEJ") ||
     upper.includes("DON'T") ||
@@ -98,6 +87,17 @@ function inferCategoryTag(title) {
     upper.includes("क्या न खाएं")
   ) {
     return "PARHEJ";
+  }
+  if (
+    upper.includes("PATHYA") ||
+    upper.includes("DO'S") ||
+    upper.includes("DOS") ||
+    upper.includes("RECOMMEND") ||
+    upper.includes("EAT") ||
+    upper.includes("पथ्य") ||
+    upper.includes("क्या खाएं")
+  ) {
+    return "PATHYA";
   }
   if (
     upper.includes("AYURVED") ||
@@ -151,8 +151,8 @@ function checkHeading(line, indent) {
     };
   }
 
-  // 2. Numbered Section headings: e.g. "1. Definition", "2. Possible Factors", "Section 1: Overview"
-  const numberedMatch = line.match(/^(\d+|[IVXLCDM]+|[A-Z])[\.\:\)]\s+([A-Z0-9\s\/\-\(\)\,\&]{3,})$/i);
+  // 2. Numbered Section headings: e.g. "1. Definition", "7. अपथ्य", "Section 1: Overview"
+  const numberedMatch = line.match(/^(\d+|[IVXLCDM]+|[A-Z])[.:)]\s+([\p{L}\p{M}0-9\s/\-(),&]{2,})$/iu);
   if (numberedMatch && indent === 0) {
     const title = numberedMatch[2].trim();
     // Verify it doesn't look like a long sentence / bullet
@@ -166,8 +166,8 @@ function checkHeading(line, indent) {
     }
   }
 
-  // 3. Explicit section header with colon: "Definition:", "Possible Factors:", "Recommendations:"
-  const colonMatch = line.match(/^([A-Za-z0-9\s\/\-\(\)\,\&]{3,40})\:$/);
+  // 3. Explicit section header with colon: "Definition:", "Possible Factors:", "अपथ्य:"
+  const colonMatch = line.match(/^([\p{L}\p{M}0-9\s/\-(),&]{2,50}):$/u);
   if (colonMatch && indent === 0) {
     return {
       isHeading: true,
